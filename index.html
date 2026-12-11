@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Assinatura no PDF</title>
+<meta name="claude:search" content="Mini site que recebe uma foto de uma assinatura feita no papel, remove o fundo e coloca a assinatura automaticamente em um PDF fixo, pronto para baixar. Funciona no celular com a câmera. Também conhecido como assinador de PDF por foto.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js">$('send').onclick=async()=>{
+  if(!sig)return;
+  const n=$('nome').value.trim();
+  if(!n){msg('Digite seu nome antes de enviar.');$('nome').focus();return}
+  $('send').disabled=true;msg('Enviando…');
+  try{
+    const bytes=await buildPdf(),fd=new FormData();
+    fd.append('form-name','assinaturas');fd.append('nome',n);
+    fd.append('pdf',new Blob([bytes],{type:'application/pdf'}),'documento-assinado-'+n.replace(/[^\w]+/g,'-')+'.pdf');
+    const r=await fetch('/',{method:'POST',body:fd});
+    if(!r.ok)throw new Error('http');
+    msg('Enviado! Obrigado.');
+  }catch(e){msg('Não consegui enviar. Baixe o PDF e mande por WhatsApp ou e-mail.')}
+  $('send').disabled=false;
+};
+</script>
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1d1b16;--mut:#6b675c;--ac:#1f4fd8;--acf:#fff;--bd:#dedacd;color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15140f;--card:#201f19;--ink:#f1eee4;--mut:#a09b8c;--ac:#7c9cff;--acf:#0b1330;--bd:#37352b}}
+:root[data-theme="dark"]{--bg:#15140f;--card:#201f19;--ink:#f1eee4;--mut:#a09b8c;--ac:#7c9cff;--acf:#0b1330;--bd:#37352b}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 18px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--ac);color:var(--acf);border-color:transparent}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+#msg{min-height:1.5em;margin:12px 0;color:var(--mut);font-size:.95rem}
+#tune{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+#tune label{display:flex;gap:10px;align-items:center;font-size:.9rem;color:var(--mut)}
+#tune input[type=range]{flex:1}
+.chip{width:28px;height:28px;border-radius:50%;border:2px solid var(--bd);cursor:pointer;padding:0}
+.chip.on{outline:2px solid var(--ac);outline-offset:2px}
+#paper{container-type:inline-size;position:relative;width:100%;aspect-ratio:595/842;background:#fff;color:#111;border-radius:6px;box-shadow:0 2px 14px rgba(0,0,0,.18);padding:9.5% 10.76%;margin-bottom:16px;line-height:1.55}
+#paper h2{font-size:3.03cqw;margin:0 0 4cqw}
+#paper p{margin:0 0 2cqw;font-size:1.85cqw}
+#pdate{position:absolute;left:10.76cqw;bottom:42cqw;font-size:1.85cqw}
+#sigbox{position:absolute;left:10.76cqw;bottom:28.2cqw;width:37cqw;height:11.4cqw;display:flex;align-items:flex-end;justify-content:center;border:.3cqw dashed #bbb;border-radius:.8cqw;color:#aaa;font-size:1.5cqw}
+#sigbox.has{border-color:transparent}
+#sigimg{max-width:100%;max-height:100%;mix-blend-mode:multiply}
+#pline{position:absolute;left:10.76cqw;bottom:26.9cqw;width:37cqw;border-top:1px solid #111}
+#plbl{position:absolute;left:10.76cqw;bottom:24cqw;font-size:1.5cqw}
+.in{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--ink);font:inherit;margin-bottom:12px}
+.ph{align-self:center;margin:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>Assinatura no PDF</h1>
+  <p class="sub">Fotografe sua assinatura em papel branco. O fundo some e ela entra sozinha no documento.</p>
+  <div class="row">
+    <label class="btn primary">📷 Tirar foto<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+    <label class="btn">Escolher da galeria<input id="gal" type="file" accept="image/*" hidden></label>
+  </div>
+  <div id="msg" role="status"></div>
+  <div id="tune" hidden>
+    <label>Sensibilidade <input id="sens" type="range" min="0" max="100" value="50"></label>
+    <div class="row" style="margin-top:10px"><span style="font-size:.9rem;color:var(--mut)">Cor da tinta</span>
+      <button class="chip on" data-c="20,22,30" style="background:#14161e" aria-label="Preto"></button>
+      <button class="chip" data-c="20,40,150" style="background:#142896" aria-label="Azul"></button>
+    </div>
+  </div>
+  <div id="paper">
+    <h2 id="ptitle"></h2><div id="pbody"></div>
+    <div id="pdate"></div>
+    <div id="sigbox"><img id="sigimg" alt="Assinatura" hidden><span id="sigph" class="ph">sua assinatura aparece aqui</span></div>
+    <div id="pline"></div><div id="plbl">Assinatura</div>
+  </div>
+  <input id="nome" class="in" type="text" placeholder="Seu nome" autocomplete="name">
+  <div class="row"><button id="dl" class="btn primary" disabled>Baixar PDF assinado</button><button id="send" class="btn" disabled>Enviar ao responsável</button></div>
+  <form name="assinaturas" data-netlify="true" hidden><input name="nome"><input type="file" name="pdf"></form>
+</main>
+<script>
+const DOC={
+  title:'Termo de Ciência e Concordância',
+  paras:[
+    'Declaro que li e compreendi integralmente as condições descritas neste documento e que concordo com todos os seus termos.',
+    'Estou ciente de que esta assinatura tem validade para os fins aqui estabelecidos e de que as informações prestadas são verdadeiras.'
+  ]
+};
+// Posição fixa da assinatura no PDF (pontos, origem no canto inferior esquerdo)
+const BOX={x:64,y:168,w:220,h:68};
+const $=id=>document.getElementById(id);
+const today=new Date().toLocaleDateString('pt-BR');
+let src=null,sig=null,ink=[20,22,30];
+
+$('ptitle').textContent=DOC.title;
+DOC.paras.forEach(t=>{const p=document.createElement('p');p.textContent=t;$('pbody').appendChild(p)});
+$('pdate').textContent='Data: '+today;
+const msg=t=>{$('msg').textContent=t};
+
+async function load(e){
+  const f=e.target.files&&e.target.files[0];e.target.value='';
+  if(!f)return;
+  msg('Processando…');
+  try{src=await createImageBitmap(f,{imageOrientation:'from-image'})}
+  catch(_){try{src=await createImageBitmap(f)}catch(__){msg('Não consegui abrir essa imagem.');return}}
+  $('tune').hidden=false;run();
+}
+$('cam').onchange=load;$('gal').onchange=load;
+$('sens').oninput=()=>src&&run();
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');ink=b.dataset.c.split(',').map(Number);src&&run();
+});
+
+function run(){
+  sig=extract(src,+$('sens').value,ink);
+  const im=$('sigimg');
+  if(!sig){
+    msg('Não encontrei a assinatura. Use papel branco, boa luz e caneta escura, ou aumente a sensibilidade.');
+    im.hidden=true;$('sigph').hidden=false;$('sigbox').classList.remove('has');$('dl').disabled=$('send').disabled=true;return;
+  }
+  msg('');im.src=sig.toDataURL('image/png');im.hidden=false;
+  $('sigph').hidden=true;$('sigbox').classList.add('has');$('dl').disabled=$('send').disabled=false;
+}
+
+function extract(img,sens,col){
+  const s=Math.min(1,1400/Math.max(img.width,img.height));
+  const w=Math.round(img.width*s),h=Math.round(img.height*s);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);
+  const d=x.getImageData(0,0,w,h),p=d.data;
+  // fundo estimado: versão bem reduzida e ampliada (compensa sombra e luz irregular)
+  const sm=document.createElement('canvas');sm.width=Math.max(8,Math.round(w/24));sm.height=Math.max(8,Math.round(h/24));
+  const sx=sm.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(c,0,0,sm.width,sm.height);
+  const up=document.createElement('canvas');up.width=w;up.height=h;
+  const ux=up.getContext('2d',{willReadFrequently:true});ux.imageSmoothingQuality='high';ux.drawImage(sm,0,0,w,h);
+  const bg=ux.getImageData(0,0,w,h).data;
+  const T=0.8+(sens-50)/100*0.3, mx=Math.round(w*.02), my=Math.round(h*.02);
+  const rows=new Uint16Array(h),cols=new Uint16Array(w);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
+    const i=(yy*w+xx)*4;
+    const l=.299*p[i]+.587*p[i+1]+.114*p[i+2];
+    const b=Math.max(1,.299*bg[i]+.587*bg[i+1]+.114*bg[i+2]);
+    let a=(T-l/b)/0.2;a=a<0?0:a>1?1:a;
+    if(xx<mx||xx>w-mx||yy<my||yy>h-my)a=0;
+    p[i]=col[0];p[i+1]=col[1];p[i+2]=col[2];p[i+3]=Math.round(a*255);
+    if(a>.3){rows[yy]++;cols[xx]++}
+  }
+  let y0=0,y1=h-1,x0=0,x1=w-1;
+  while(y0<h&&rows[y0]<2)y0++;while(y1>y0&&rows[y1]<2)y1--;
+  while(x0<w&&cols[x0]<2)x0++;while(x1>x0&&cols[x1]<2)x1--;
+  if(y1-y0<8||x1-x0<8)return null;
+  x.putImageData(d,0,0);
+  const pad=6,cw=x1-x0+1+pad*2,ch=y1-y0+1+pad*2;
+  const o=document.createElement('canvas');o.width=cw;o.height=ch;
+  o.getContext('2d').drawImage(c,x0-pad,y0-pad,cw,ch,0,0,cw,ch);
+  return o;
+}
+
+function wrap(t,font,size,max){
+  const out=[];let line='';
+  for(const w of t.split(' ')){
+    const tt=line?line+' '+w:w;
+    if(font.widthOfTextAtSize(tt,size)>max&&line){out.push(line);line=w}else line=tt;
+  }
+  if(line)out.push(line);return out;
+}
+
+async function buildPdf(){
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const doc=await PDFDocument.create(),page=doc.addPage([595,842]);
+  const f=await doc.embedFont(StandardFonts.Helvetica),fb=await doc.embedFont(StandardFonts.HelveticaBold);
+  const k=rgb(.07,.07,.07);
+  page.drawText(DOC.title,{x:64,y:770,size:18,font:fb,color:k});
+  let y=732;
+  for(const t of DOC.paras){
+    for(const ln of wrap(t,f,11,467)){page.drawText(ln,{x:64,y,size:11,font:f,color:k});y-=17}
+    y-=8;
+  }
+  page.drawText('Data: '+today,{x:64,y:250,size:11,font:f,color:k});
+  const blob=await new Promise(r=>sig.toBlob(r,'image/png'));
+  const img=await doc.embedPng(await blob.arrayBuffer());
+  const sc=Math.min(BOX.w/img.width,BOX.h/img.height),iw=img.width*sc,ih=img.height*sc;
+  page.drawImage(img,{x:BOX.x+(BOX.w-iw)/2,y:BOX.y,width:iw,height:ih});
+  page.drawLine({start:{x:64,y:160},end:{x:64+BOX.w,y:160},thickness:.8,color:k});
+  page.drawText('Assinatura',{x:64,y:146,size:9,font:f,color:k});
+  return doc.save();
+}
+
+let dlp;
+const getDl=()=>dlp||(dlp=(window.claude&&claude.use?claude.use('downloads'):Promise.resolve(null)).catch(()=>null));
+window.addEventListener('load',()=>{getDl()});
+
+$('dl').onclick=async()=>{
+  if(!sig)return;
+  try{
+    const bytes=await buildPdf(),d=await getDl();
+    if(!d){
+      const u=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+      const a=document.createElement('a');a.href=u;a.download='documento-assinado.pdf';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(u),5000);msg('PDF gerado.');return;
+    }
+    await d.save({filename:'documento-assinado.pdf',data:bytes});
+    msg('PDF salvo.');
+  }catch(e){
+    if(e&&e.code==='declined')return;
+    msg('Não foi possível salvar o PDF. Tente de novo.');
+  }
+};
+</script>
+</body>
+</html>
